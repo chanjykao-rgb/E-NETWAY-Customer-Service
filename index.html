@@ -1,79 +1,170 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>E-NETWAY 線上客服</title>
-<style>
-:root{color-scheme:light dark;--bg:#eef5f6;--card:#fff;--ink:#0f2533;--line:#c5dadd;--water:#0e7490}
-@media(prefers-color-scheme:dark){:root{--bg:#0b1a22;--card:#122833;--ink:#e3f1f3;--line:#28505c}}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Noto Sans TC",system-ui,sans-serif}
-main{max-width:720px;margin:auto;padding:16px}
-h1{font-size:1.5rem;border-bottom:4px solid var(--water)}
-#log p{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;white-space:pre-wrap;overflow-wrap:anywhere}
-#log p.me{background:var(--water);color:#fff;margin-left:20%}
-form{display:flex;gap:8px}
-input{flex:1;min-width:0;padding:10px;font:inherit}
-button{padding:10px 18px;font:inherit;background:var(--water);color:#fff;border:0;border-radius:8px}
-details{background:var(--card);border:1px solid var(--line);margin:8px 0;padding:10px 12px}
-summary{cursor:pointer;font-weight:700}
-details div{white-space:pre-wrap;overflow-x:auto}
-a{color:inherit}
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>E-NETWAY 客服助理（BYOK）</title>
+  <style>
+    :root { --bg: #f6f8fa; --card: #ffffff; --border: #d0d7de; --primary: #0969da; --text: #1f2328; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+    .wrap { max-width: 820px; margin: 24px auto; padding: 0 16px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 14px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    input[type="password"], input[type="text"], textarea {
+      width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px;
+    }
+    .key-input { flex: 1 1 260px; width: auto; }
+    button {
+      padding: 10px 14px; border: 1px solid var(--primary); background: var(--primary);
+      color: #fff; border-radius: 8px; cursor: pointer; font-size: 14px;
+    }
+    button.secondary { background: #fff; color: var(--text); border-color: var(--border); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .status { font-size: 13px; color: #57606a; margin-top: 8px; }
+    .chat { display: flex; flex-direction: column; gap: 10px; max-height: 420px; overflow-y: auto; }
+    .msg { padding: 10px 12px; border-radius: 8px; white-space: pre-wrap; line-height: 1.5; }
+    .msg.user { background: #ddf4ff; align-self: flex-end; max-width: 85%; }
+    .msg.bot { background: #f6f8fa; border: 1px solid var(--border); align-self: flex-start; max-width: 92%; }
+    .hint { font-size: 12px; color: #57606a; margin-top: 6px; }
+  </style>
 </head>
 <body>
-<main>
-<h1>E-NETWAY 線上客服</h1>
-<div id="log" aria-live="polite"><p>您好，請問想了解 OEM/ODM、濾芯，還是淨水系統？請勿輸入個人或機密資料。</p></div>
-<form id="f"><input id="q" maxlength="500" placeholder="請輸入問題" aria-label="問題" required><button id="send">送出</button></form>
-<p>聯絡真人：<a href="https://wa.me/886963168095">WhatsApp</a>　<a href="mailto:info@e-netway.com">Email</a></p>
-<h2>常見問題</h2>
-<div id="faq"></div>
-</main>
-<script>
-// 部署 Worker 後，把網址貼在這裡
-const API = "https://您的-worker網址.workers.dev";
+  <div class="wrap">
+    <div class="card">
+      <h2 style="margin: 0 0 10px;">E-NETWAY 客服助理</h2>
+      <div class="row">
+        <input id="apiKeyInput" class="key-input" type="password" placeholder="貼上 Gemini API Key（只存於本分頁 sessionStorage）" autocomplete="off" />
+        <button id="saveKeyBtn" type="button">儲存金鑰</button>
+        <button id="clearKeyBtn" class="secondary" type="button">清除</button>
+      </div>
+      <div id="keyStatus" class="status">尚未設定 API Key。</div>
+      <div class="hint">若遇到 403/Referer 限制，請確認金鑰網域允許 <code>https://chanjykao-rgb.github.io</code>。</div>
+    </div>
 
-function add(text, me) {
-  const p = document.createElement("p");
-  p.textContent = text;
-  if (me) p.className = "me";
-  log.append(p);
-  p.scrollIntoView({ block: "nearest" });
-  return p;
-}
-f.onsubmit = async e => {
-  e.preventDefault();
-  const question = q.value.trim();
-  if (!question) return;
-  add(question, true);
-  q.value = "";
-  send.disabled = true;
-  const p = add("回覆中…");
-  try {
-    const r = await fetch(API, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question })
+    <div class="card">
+      <div id="chatBox" class="chat">
+        <div class="msg bot">您好，請先在上方輸入 Gemini API Key，再輸入您的客服問題。</div>
+      </div>
+      <form id="chatForm" style="margin-top: 12px;">
+        <textarea id="promptInput" rows="3" placeholder="輸入問題，例如：濾心 OEM 最小訂購量或 ScaLX 維護方式..."></textarea>
+        <div class="row" style="margin-top: 8px; justify-content: space-between;">
+          <span id="kbStatus" class="hint">正在載入 knowledge.md...</span>
+          <button id="sendBtn" type="submit">送出提問</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const KEY_STORAGE = "enetway_gemini_api_key";
+    const MODEL = "gemini-2.5-flash";
+    let knowledgeText = "";
+
+    const apiKeyInput = document.getElementById("apiKeyInput");
+    const saveKeyBtn = document.getElementById("saveKeyBtn");
+    const clearKeyBtn = document.getElementById("clearKeyBtn");
+    const keyStatus = document.getElementById("keyStatus");
+    const kbStatus = document.getElementById("kbStatus");
+    const chatBox = document.getElementById("chatBox");
+    const chatForm = document.getElementById("chatForm");
+    const promptInput = document.getElementById("promptInput");
+    const sendBtn = document.getElementById("sendBtn");
+
+    function refreshKeyStatus() {
+      const saved = sessionStorage.getItem(KEY_STORAGE) || "";
+      if (saved) {
+        apiKeyInput.value = saved;
+        keyStatus.textContent = "已載入本分頁 API Key（關閉分頁後自動清除）。";
+      } else {
+        keyStatus.textContent = "尚未設定 API Key。";
+      }
+    }
+
+    function appendMessage(role, text) {
+      const div = document.createElement("div");
+      div.className = `msg ${role}`;
+      div.textContent = text;
+      chatBox.appendChild(div);
+      chatBox.scrollTop = chatBox.scrollHeight;
+      return div;
+    }
+
+    async function loadKnowledge() {
+      try {
+        const res = await fetch("./knowledge.md", { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        knowledgeText = await res.text();
+        kbStatus.textContent = `已載入 knowledge.md（${knowledgeText.length} 字）`;
+      } catch (err) {
+        kbStatus.textContent = `未載入 knowledge.md（${err.message}），將以一般模式回覆`;
+      }
+    }
+
+    saveKeyBtn.addEventListener("click", () => {
+      const val = apiKeyInput.value.trim();
+      if (!val) {
+        keyStatus.textContent = "請先貼上有效的 API Key。";
+        return;
+      }
+      sessionStorage.setItem(KEY_STORAGE, val);
+      refreshKeyStatus();
     });
-    p.textContent = (await r.json()).answer;
-  } catch {
-    p.textContent = "連線失敗，請稍後再試，或透過 WhatsApp 聯絡我們。";
-  }
-  send.disabled = false;
-};
-fetch("knowledge.md").then(r => r.text()).then(t => {
-  for (const part of t.split("聯絡方式")[0].split(/^## /m).slice(1)) {
-    const [title, ...body] = part.split("\n");
-    const d = document.createElement("details");
-    const s = document.createElement("summary");
-    const c = document.createElement("div");
-    s.textContent = title;
-    c.textContent = body.join("\n").replace(/^### /gm, "").trim();
-    d.append(s, c);
-    faq.append(d);
-  }
-});
-</script>
+
+    clearKeyBtn.addEventListener("click", () => {
+      sessionStorage.removeItem(KEY_STORAGE);
+      apiKeyInput.value = "";
+      refreshKeyStatus();
+    });
+
+    chatForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const apiKey = (sessionStorage.getItem(KEY_STORAGE) || apiKeyInput.value || "").trim();
+      const question = promptInput.value.trim();
+      if (!apiKey) {
+        appendMessage("bot", "請先輸入並儲存 Gemini API Key。");
+        return;
+      }
+      if (!question) return;
+
+      sessionStorage.setItem(KEY_STORAGE, apiKey);
+      refreshKeyStatus();
+
+      appendMessage("user", question);
+      promptInput.value = "";
+      sendBtn.disabled = true;
+      const pending = appendMessage("bot", "思考中...");
+
+      const systemInstruction = knowledgeText
+        ? `你是 E-NETWAY 客服助理。請優先依據以下知識庫回答，若知識庫未提及請明確說明：\n\n${knowledgeText}`
+        : "你是 E-NETWAY 客服助理，請以繁體中文簡潔回答。";
+
+      try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemInstruction }] },
+            contents: [{ role: "user", parts: [{ text: question }] }]
+          })
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data?.error?.message || `API 錯誤 (${res.status})`);
+        }
+        const reply = data?.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "（無回覆內容）";
+        pending.textContent = reply;
+      } catch (err) {
+        pending.textContent = `呼叫失敗：${err.message}`;
+      } finally {
+        sendBtn.disabled = false;
+      }
+    });
+
+    refreshKeyStatus();
+    loadKnowledge();
+  </script>
 </body>
 </html>
