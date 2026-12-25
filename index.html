@@ -58,7 +58,8 @@
 
   <script>
     const KEY_STORAGE = "enetway_gemini_api_key";
-    const MODEL = "gemini-2.5-flash";
+    // 優先使用新版建議模型，若該帳號/地區尚未開放則自動試下一個
+    const MODELS = ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite"];
     let knowledgeText = "";
 
     const apiKeyInput = document.getElementById("apiKeyInput");
@@ -140,21 +141,37 @@
         : "你是 E-NETWAY 客服助理，請以繁體中文簡潔回答。";
 
       try {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
-        const res = await fetch(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: systemInstruction }] },
-            contents: [{ role: "user", parts: [{ text: question }] }]
-          })
-        });
+        let reply = "";
+        let lastError = null;
 
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data?.error?.message || `API 錯誤 (${res.status})`);
+        for (const model of MODELS) {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+          const res = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: systemInstruction }] },
+              contents: [{ role: "user", parts: [{ text: question }] }]
+            })
+          });
+
+          const rawText = await res.text();
+          let data = {};
+          try { data = JSON.parse(rawText); } catch (_) {}
+
+          if (res.ok) {
+            reply = data?.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "（無回覆內容）";
+            lastError = null;
+            break;
+          }
+
+          lastError = new Error(data?.error?.message || `API 錯誤 (${res.status})`);
+          const msg = lastError.message.toLowerCase();
+          const isModelIssue = res.status === 404 || msg.includes("not found") || msg.includes("no longer available") || msg.includes("not supported");
+          if (!isModelIssue) break;
         }
-        const reply = data?.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "（無回覆內容）";
+
+        if (lastError) throw lastError;
         pending.textContent = reply;
       } catch (err) {
         pending.textContent = `呼叫失敗：${err.message}`;
